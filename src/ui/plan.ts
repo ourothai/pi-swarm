@@ -128,7 +128,7 @@ export function startChoices(plan: SwarmPlan): string[] {
 	const worktrees = plan.members.filter((m) => m.workspace.kind === "worktree").length;
 	const shared = plan.members.some((m) => m.workspace.kind === "shared");
 	return [
-		`Start  · spawns ${spawned} Pi members (pi --mode rpc) on ${fullModelId(plan.model)}${worktrees ? `, creates ${worktrees} worktrees` : ""}`,
+		`Start  · spawns ${spawned} Pi members (pi --mode rpc) on ${plan.memberModel ?? fullModelId(plan.model)}${worktrees ? `, creates ${worktrees} worktrees` : ""}`,
 		"Edit a brief",
 		// Without git there are no worktrees to switch from; without a commit, no checkout to share.
 		...(plan.noGit || plan.snapshot

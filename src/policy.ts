@@ -19,6 +19,8 @@ export interface SwarmPolicy {
 	stallTriage: "shortcut" | "auto-open";
 	/** Most member turns in flight at once, coordinator included. Excess wakes queue. */
 	maxActiveTurns: number;
+	/** Model members run on, "provider/model-id"; members only, the coordinator stays on the session's model. */
+	memberModel?: string;
 	/** Stop dispatching new turns once the run's cost reaches this many USD. */
 	budgetUsd?: number;
 	/** Limits on members' posts, enforced by post_message, and which posts wake whom. */
@@ -103,6 +105,9 @@ export function applyPolicy(base: SwarmPolicy, raw: unknown, source: string, war
 		} else if (key === "maxActiveTurns") {
 			if (Number.isInteger(v) && (v as number) >= 1) out.maxActiveTurns = v as number;
 			else warn(`${source}: maxActiveTurns must be an integer ≥ 1`);
+		} else if (key === "memberModel") {
+			if (typeof v === "string" && v.includes("/") && !v.startsWith("/") && !v.endsWith("/")) out.memberModel = v;
+			else warn(`${source}: memberModel must be "provider/model-id"`);
 		} else if (key === "board") {
 			out.board = boardRules(out.board, v, source, warn);
 		} else if (key === "timeLimitMinutes" || key === "warnMinutes" || key === "finalMinutes") {

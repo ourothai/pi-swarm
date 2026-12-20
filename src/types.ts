@@ -165,6 +165,8 @@ export interface SwarmPlan {
 	id: string;
 	goal: string;
 	model: HostedModel;
+	/** Member-model override, "provider/model-id". Unset: members run on `model`. The coordinator stays on the session's model either way. */
+	memberModel?: string;
 	members: PlanMember[];
 	boardPath: string;
 	estimatedCostUsd?: number;

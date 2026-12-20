@@ -14,6 +14,8 @@ export interface PlanInput {
 	id: string;
 	goal: string;
 	members: { id: string; role: "worker" | "verifier"; brief: string; workspace?: "worktree" | "shared" | "readonly" }[];
+	/** Model the members run on, "provider/model-id". Unset: the session's model. The coordinator always stays on the session's model. */
+	model?: string;
 }
 
 const THINKING = new Set(["off", "minimal", "low", "medium", "high", "xhigh", "max"]);
@@ -84,6 +86,12 @@ export function buildPlan(
 		});
 	}
 	if (!members.some((m) => m.role === "worker")) throw new Error("A swarm needs at least one worker");
+	const memberModel = input.model?.trim();
+	if (memberModel) {
+		const cut = memberModel.indexOf("/");
+		if (cut <= 0 || cut === memberModel.length - 1)
+			throw new Error(`The plan's model must be "provider/model-id", got "${memberModel}"`);
+	}
 	members.push({
 		id: "monitor",
 		role: "monitor",
@@ -95,6 +103,7 @@ export function buildPlan(
 		id,
 		goal: input.goal.trim(),
 		model,
+		...(memberModel ? { memberModel } : {}),
 		members,
 		boardPath: `.pi/swarms/${id}-…/`,
 		estimatedCostUsd: estimateCost(model, children + 1),

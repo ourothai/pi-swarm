@@ -821,7 +821,7 @@ export class SwarmController implements SwarmSource {
 		const trees = spawned.filter((m) => m.worktree).map((m) => m.worktree!.branch);
 		this.board.postSync("system", {
 			kind: "system",
-			text: `started ${spawned.length} members on ${fullModelId(plan.model)} · ${trees.length ? `worktrees ${trees.join(", ")}` : this.noGit ? `no git repo: members work in their own subfolders of ${join(this.runDir, "folders")}` : "shared checkout"}`,
+			text: `started ${spawned.length} members on ${this.memberLaunch().display} · ${trees.length ? `worktrees ${trees.join(", ")}` : this.noGit ? `no git repo: members work in their own subfolders of ${join(this.runDir, "folders")}` : "shared checkout"}`,
 		});
 		const every = this.opts.monitorIntervalMs ?? 30_000;
 		this.monitorTimer = setInterval(() => this.runMonitor(), every);
@@ -865,9 +865,20 @@ export class SwarmController implements SwarmSource {
 		};
 	}
 
+	/** The model members run on: the plan's or the policy's "provider/model-id" override when set, else the session's model. */
+	private memberLaunch(): { provider: string; id: string; display: string } {
+		const fallback = () => ({ provider: this.plan.model.provider, id: fullModelId(this.plan.model), display: fullModelId(this.plan.model) });
+		const override = this.plan.memberModel ?? this.opts.policy.memberModel;
+		if (!override) return fallback();
+		const cut = override.indexOf("/");
+		if (cut <= 0 || cut === override.length - 1) return fallback();
+		return { provider: override.slice(0, cut), id: override.slice(cut + 1), display: override };
+	}
+
 	private async spawnChild(m: Member, socket: string): Promise<void> {
 		const plan = this.plan;
 		const pi = typeof this.opts.pi === "function" ? this.opts.pi(m.plan) : this.opts.pi;
+		const member = this.memberLaunch();
 		const args = [
 			...pi.args,
 			"--mode",
@@ -879,9 +890,9 @@ export class SwarmController implements SwarmSource {
 			"-e",
 			this.opts.memberExtension,
 			"--provider",
-			plan.model.provider,
+			member.provider,
 			"--model",
-			fullModelId(plan.model),
+			member.id,
 			"--session-dir",
 			m.sessionDir,
 			"--append-system-prompt",
