@@ -9,7 +9,7 @@ export function routeLabel(m: HostedModel): string {
 	return m.provider === "huggingface" ? `${m.route} · unpinned` : m.route;
 }
 
-/** e.g. `qwen3.5-9b · llamacpp · ≤2 turns at once · ↑151k ↓11k · $0` */
+/** e.g. `qwen3.5-9b · llamacpp · members: llama-qwen3.5 · ≤2 turns at once · ↑151k ↓11k · $0` */
 export function modelLine(t: Th, snap: SwarmSnapshot, policy: SwarmPolicy, width: number): string {
 	const m = snap.plan.model;
 	const u = totals(snap.members);
@@ -17,6 +17,7 @@ export function modelLine(t: Th, snap: SwarmSnapshot, policy: SwarmPolicy, width
 	const parts = [
 		fullModelId(m),
 		routeLabel(m),
+		...memberModelPart(snap, policy),
 		`≤${policy.maxActiveTurns} turns at once`,
 		`↑${tokens(promptTokens(u))} ↓${tokens(u.output)}`,
 		spend,
@@ -24,9 +25,15 @@ export function modelLine(t: Th, snap: SwarmSnapshot, policy: SwarmPolicy, width
 	return clip(t.fg("dim", parts.join(" · ")), width);
 }
 
-/** Short form for title bars: model id, route and spend. */
+/** `members: <model>` when the members run on a different model than the session's. */
+function memberModelPart(snap: SwarmSnapshot, policy: SwarmPolicy): string[] {
+	const mm = snap.plan.memberModel ?? policy.memberModel;
+	return mm ? [`members: ${mm}`] : [];
+}
+
+/** Short form for title bars: model id, route, member model and spend. */
 export function modelSummary(snap: SwarmSnapshot, policy: SwarmPolicy): string {
 	const u = totals(snap.members);
 	const spend = policy.budgetUsd ? `${usd(u.costUsd)} of ${usd(policy.budgetUsd)}` : usd(u.costUsd);
-	return `${fullModelId(snap.plan.model)} · ${snap.plan.model.route} · ${spend}`;
+	return [fullModelId(snap.plan.model), snap.plan.model.route, ...memberModelPart(snap, policy), spend].join(" · ");
 }
