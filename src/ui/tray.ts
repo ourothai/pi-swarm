@@ -88,7 +88,12 @@ function memberRow(kit: RenderKit, snap: SwarmSnapshot, m: MemberView, width: nu
 		cols.push(lpad(usd(m.usage.costUsd), 7));
 	}
 	cols.push(t.fg("dim", "ctx ") + lpad(tokens(m.contextTokens), 5));
-	cols.push(cell(m.activity, narrow ? 30 : 34));
+	if (m.speedTokPs) cols.push(t.fg("success", `⚡${m.speedTokPs.toFixed(0)}`));
+	// While the member streams, the tray shows its live text tail instead of the tool activity.
+	const activity = m.streamPreview
+		? t.fg("dim", "❯ ") + t.fg("muted", oneLine(m.streamPreview))
+		: cell(m.activity, narrow ? 30 : 34);
+	cols.push(narrow ? clip(activity, 30) : activity);
 	if (!narrow) cols.push(t.fg("dim", last));
 	return clip(cols.join("  "), width);
 }

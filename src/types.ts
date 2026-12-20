@@ -96,6 +96,10 @@ export interface MemberView {
 	toolErrors: number;
 	/** Set by the monitor when it flags this member. */
 	flagged?: boolean;
+	/** Estimated decode speed (tok/s) of the member's streaming or last completed assistant message. */
+	speedTokPs?: number;
+	/** Tail of the assistant text the member is streaming now, for the tray preview. */
+	streamPreview?: string;
 }
 
 export type PostKind = "brief" | "result" | "message" | "system" | "alert";

@@ -119,6 +119,12 @@ interface Member {
 	lastPost?: number;
 	lastPostAt?: number;
 	recent: string[];
+	/** Live decode tracking for the assistant message streaming now (tray speed + preview). */
+	stream?: { firstMs: number; lastMs: number; chars: number; text: string };
+	/** Decode speed (tok/s) of the member's last completed assistant message. */
+	lastSpeed?: number;
+	/** Throttle for re-rendering while deltas stream in. */
+	lastStreamEmitMs?: number;
 	/** Board read cursor when the current turn started, to tell a productive turn from a failed one. */
 	cursorAtTurn: number;
 	lastError?: string;
@@ -186,6 +192,16 @@ export const READONLY_EXCLUDED = ["edit", "write", "codemode"];
 
 const ZERO = ZERO_USAGE;
 const isChildRole = (m: PlanMember) => m.role === "worker" || m.role === "verifier";
+
+/** Rough chars-per-token for the live speed estimate while a message streams (wire deltas carry no usage). */
+const CHARS_PER_TOKEN = 3.5;
+
+function liveSpeed(s: { firstMs: number; lastMs: number; chars: number }): number | undefined {
+	const end = s.lastMs || s.firstMs;
+	const secs = (end - s.firstMs) / 1000;
+	if (secs < 0.3 || s.chars === 0) return undefined;
+	return s.chars / CHARS_PER_TOKEN / secs;
+}
 
 export const runIdFor = (plan: SwarmPlan, now: number): string => {
 	const d = new Date(now);
@@ -503,6 +519,8 @@ export class SwarmController implements SwarmSource {
 				activity: m?.activity ?? "starting",
 				usage: m?.usage ?? ZERO,
 				contextTokens: m?.contextTokens ?? 0,
+				speedTokPs: m?.stream ? liveSpeed(m.stream) : m?.lastSpeed,
+				streamPreview: m?.stream?.text || undefined,
 			};
 		});
 		return {
@@ -1558,6 +1576,24 @@ export class SwarmController implements SwarmSource {
 			}
 			case "tool_execution_start_args":
 				break;
+			case "message_start": {
+				const msg = e.message as { role?: string } | undefined;
+				if (msg?.role === "assistant") m.stream = { firstMs: Date.now(), lastMs: 0, chars: 0, text: "" };
+				break;
+			}
+			case "message_update": {
+				const s = m.stream;
+				const se = e.assistantMessageEvent as { type?: string; delta?: string } | undefined;
+				if (s && se && typeof se.delta === "string" &&
+					(se.type === "text_delta" || se.type === "thinking_delta" || se.type === "toolcall_delta")) {
+					const now = Date.now();
+					if (!s.lastMs) s.lastMs = now;
+					s.lastMs = now;
+					s.chars += se.delta.length;
+					if (se.type === "text_delta") s.text = (s.text + se.delta).slice(-600);
+				}
+				break;
+			}
 			case "message_end": {
 				const msg = e.message as
 					| { role?: string; content?: unknown; stopReason?: string; errorMessage?: string }
@@ -1573,11 +1609,27 @@ export class SwarmController implements SwarmSource {
 						.trim();
 					if (text) m.recent = [...m.recent, text].slice(-5);
 				}
+				if (msg?.role === "assistant") {
+					const s = m.stream;
+					if (s) {
+						const out = (msg as { usage?: { output?: number } }).usage?.output ?? 0;
+						const secs = s.lastMs > s.firstMs ? (s.lastMs - s.firstMs) / 1000 : 0;
+						const tok = out > 0 ? out : s.chars / CHARS_PER_TOKEN;
+						if (secs > 0.2 && tok > 0) m.lastSpeed = tok / secs;
+					}
+					m.stream = undefined;
+				}
 				break;
 			}
 			case "agent_settled":
 				void this.onSettled(m, Boolean(e.aborted));
 				break;
+		}
+		if (e.type === "message_update") {
+			// Deltas arrive per token; render at most a few times a second.
+			const now = Date.now();
+			if (now - (m.lastStreamEmitMs ?? 0) < 250) return;
+			m.lastStreamEmitMs = now;
 		}
 		this.emit();
 	}
